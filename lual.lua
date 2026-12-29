@@ -1,32 +1,7 @@
 -- LUAL: the Lua Oriented Algorithmic Language. Compiles to Lua!!
 -- 'Tis a single file program with no dependencies 
--- (c) Softwave 2026
+-- by Softwave 2027 
 -- https://s0ftwave.net/
-
---[[
-MIT License
-
-Copyright (c) 2026 Softwave
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-]]
-
 
 local lual = { version = "0.1.0" }
 
@@ -40,8 +15,8 @@ local KEYWORDS = set "let fn struct if elseif else while for in break continue r
 local LUA_KEYWORDS = set [[and break do else elseif end false for function goto if in
   local nil not or repeat return then true until while]]
 local OPS = {
-  set "... ??= ..=",
-  set "-> == != <= >= && || ?? += -= *= /= %= ++ -- .. **",
+  set "... ??= ..= ~/=",
+  set "-> == != <= >= && || ?? += -= *= /= %= ++ -- .. ** ~/",
   set "+ - * / % # = < > ! ? : ; , . ( ) { } [ ]",
 }
 
@@ -203,23 +178,21 @@ local function lex(src, name)
   return scan(false)
 end
 
----------------------------------------------------------------- parser
 
--- { left, right } binding power; same relative order as Lua, so the emitter
--- can print operators without adding parentheses
 local BINARY = {
   ["||"] = { 1, 1 }, ["&&"] = { 2, 2 },
   ["=="] = { 3, 3 }, ["!="] = { 3, 3 }, ["<"] = { 3, 3 }, [">"] = { 3, 3 },
   ["<="] = { 3, 3 }, [">="] = { 3, 3 },
   [".."] = { 9, 8 }, ["+"] = { 10, 10 }, ["-"] = { 10, 10 },
-  ["*"] = { 11, 11 }, ["/"] = { 11, 11 }, ["%"] = { 11, 11 }, ["**"] = { 14, 13 },
+  ["*"] = { 11, 11 }, ["/"] = { 11, 11 }, ["~/"] = { 11, 11 }, ["%"] = { 11, 11 }, ["**"] = { 14, 13 },
 }
 local UNARY_POWER = 12
-local COMPOUND = { ["+="] = "+", ["-="] = "-", ["*="] = "*", ["/="] = "/", ["%="] = "%", ["..="] = ".." }
+local COMPOUND = { ["+="] = "+", ["-="] = "-", ["*="] = "*", ["/="] = "/", ["~/="] = "~/", ["%="] = "%",
+  ["..="] = ".." }
 
 local function parse(toks, name, repl)
   local i, tok = 1, toks[1]
-  local scope = { vars = {} }
+  local scope = { vars = {}, globals = {} }
   local fs = { vararg = true }    -- current function
   local nobrace = false           -- in a header, where '{' after a value starts the body
   local dots, calls = 0, 0        -- counters, to see what an expression contains
@@ -245,9 +218,11 @@ local function parse(toks, name, repl)
   end
   local function peek(n) return toks[i + n] or toks[#toks] end
 
-  local function push() scope = { vars = {}, up = scope } end
+  local function push() scope = { vars = {}, globals = {}, up = scope } end
   local function pop() scope = scope.up end
-  local function declare(n, kind) scope.vars[n] = kind or "var" end
+  local function declare(n, kind, global)
+    scope.vars[n], scope.globals[n] = kind or "var", global
+  end
   local function lookup(n)
     local s = scope
     while s do
@@ -259,6 +234,13 @@ local function parse(toks, name, repl)
     if LUA_KEYWORDS[t.v] then err("'" .. t.v .. "' is reserved by Lua and can't be a variable name", t) end
     if t.v:find("^__lual") then err("names starting with '__lual' are reserved", t) end
     return t.v
+  end
+  local function check_global(t)
+    local s = scope
+    while s and not s.vars[t.v] do s = s.up end
+    if s and not s.globals[t.v] and not (repl and not s.up) then
+      err("'" .. t.v .. "' is already a local here", t)
+    end
   end
   local function var_name(where) return check_var(expect("name", where)) end
   local function field_name()
@@ -340,7 +322,7 @@ local function parse(toks, name, repl)
     return node
   end
 
-  -- names, fields, calls and everything that hangs off them
+  -- names, fields, calls, etc
   local function suffixed(allow_append)
     local t, node = tok, nil
     if tok.t == "name" then
@@ -452,9 +434,8 @@ local function parse(toks, name, repl)
     return node
   end
 
-  ---------------- functions
 
-  -- after '->': is this 'a, b = 0 {' (named returns) or an expression?
+  -- Functions!
   local function named_returns(info)
     local n = 0
     while peek(n).t == "name" do
@@ -466,7 +447,7 @@ local function parse(toks, name, repl)
     return false
   end
 
-  -- info: named, method, owner (struct/table name), owner_node, dot, struct
+  -- named, method, ownter, owner_node, dot, struct
   function func(line, info)
     local node = { t = "fn", line = line, params = {}, method = info.method }
     local outer, old_nobrace = fs, nobrace
@@ -523,8 +504,7 @@ local function parse(toks, name, repl)
         node.body = block("to start the function body")
         node.endline = node.body.endline
       else
-        -- a one-liner; anonymous ones return a single value so that commas
-        -- still separate the surrounding arguments
+        -- A one liner
         nobrace = old_nobrace
         node.exprs = info.named and expr_list() or { expr() }
       end
@@ -566,8 +546,16 @@ local function parse(toks, name, repl)
 
   function S.let(node)
     node.names = {}
-    repeat node.names[#node.names + 1] = var_name() until not accept(",")
-    if accept("=") then
+    repeat
+      if node.global then check_global(tok) end
+      node.names[#node.names + 1] = var_name()
+    until not accept(",")
+    if node.global and #node.names == 1 and accept("??=") then
+      node.t, node.op, node.value = "update", "??", expr()
+      node.target = { t = "name", v = node.names[1], line = node.line }
+    elseif node.global and tok.t ~= "=" then
+      node.t = "declare"
+    elseif accept("=") then
       if accept("try") then
         node.t = "try"
         local t = tok
@@ -577,8 +565,8 @@ local function parse(toks, name, repl)
         node.values = expr_list()
       end
     end
-    node.global = is_global()
-    for _, n in ipairs(node.names) do declare(n) end
+    for _, n in ipairs(node.names) do declare(n, "var", node.global) end
+    node.global = node.global or is_global()
   end
 
   S["try"] = function(node)
@@ -591,9 +579,13 @@ local function parse(toks, name, repl)
     local first = tok
     local target = { t = "name", v = var_name("after 'fn'"), line = first.line }
     node.t = "fndef"
+    if node.global then
+      check_global(first)
+      if tok.t ~= "(" then err("'global fn' needs a plain name", first) end
+    end
     if tok.t == "(" then
-      declare(target.v)
-      node.is_local = not is_global()
+      declare(target.v, "var", node.global)
+      node.is_local = not (node.global or is_global())
       node.target = target
       node.fn = func(node.line, { named = true })
       return
@@ -614,9 +606,10 @@ local function parse(toks, name, repl)
   end
 
   function S.struct(node)
+    if node.global then check_global(tok) end
     node.name = var_name("after 'struct'")
-    node.global = is_global()
-    declare(node.name, "struct")
+    declare(node.name, "struct", node.global)
+    node.global = node.global or is_global()
     node.fields, node.fns = {}, {}
     expect("{", "to start the struct")
     local owner = { t = "name", v = node.name, line = node.line }
@@ -710,7 +703,7 @@ local function parse(toks, name, repl)
   local function check_target(e, t)
     if e.t == "name" then
       if not lookup(e.v) and not repl then
-        err(("'%s' is not declared (use 'let %s = ...', or '_G.%s' for a global)"):format(e.v, e.v, e.v), e.tok or t)
+        err(("'%s' is not declared (use 'let %s = ...', or 'global %s' for a global)"):format(e.v, e.v, e.v), e.tok or t)
       end
     elseif e.t ~= "index" and e.t ~= "append" then
       err("can't assign to this", t)
@@ -758,6 +751,15 @@ local function parse(toks, name, repl)
     if single then
       local t = tok
       local node = { t = t.t, line = t.line }
+      local after = peek(1)
+      if t.v == "global" and t.t == "name" and not after.nl
+        and (after.t == "name" or after.t == "fn" or after.t == "struct") then
+        advance()
+        node.global = true
+        node.t = after.t == "name" and "let" or advance().t
+        S[node.t](node, t)
+        return node
+      end
       if t.t == "{" then
         node.t, node.body = "do", block()
       elseif S[t.t] then
@@ -783,9 +785,13 @@ local function parse(toks, name, repl)
   return statements("eof")
 end
 
----------------------------------------------------------------- emitter
 
+-- Emitter
 local LUA_OP = { ["||"] = "or", ["&&"] = "and", ["!="] = "~=", ["**"] = "^" }
+
+-- Use local func for integer division since // are comments
+local INT = "local function __lual_int(v) "
+  .. "return (v < 0 and math.ceil(v) or math.floor(v)) + 0 end; "
 
 local function quote(s)
   return '"' .. s:gsub('[%c"\\]', function(c)
@@ -798,6 +804,7 @@ end
 -- Statements and tokens come from the right line number 
 local function emit(ast)
   local out, line, depth = {}, 1, 0
+  local uses_int = false
   local E, block = {}, nil
 
   local function w(s) out[#out + 1] = s end
@@ -893,10 +900,13 @@ local function emit(ast)
     e(n.e)
   end
   function E.binary(n)
+    local int = n.op == "~/"
+    if int then uses_int = true; w("__lual_int(") end
     e(n.a)
     at(n.line)
-    w(" " .. (LUA_OP[n.op] or n.op) .. " ")
+    w(" " .. (int and "/" or LUA_OP[n.op] or n.op) .. " ")
     e(n.b)
+    if int then w(")") end
   end
   function E.ternary(n)
     if truthy(n.a) then
@@ -978,7 +988,7 @@ local function emit(ast)
     at(b.endline)
   end
 
-  -- 'continue' leaves an inner one-shot loop; 'break' then needs a flag
+  -- Looping constructs can have a continue statement
   local function loop(n)
     if not n.loop.has_continue then
       w(" do "); body(n.body); w("end")
@@ -1008,10 +1018,13 @@ local function emit(ast)
       w("; if not __lual_v then return nil, __lual_err end end")
       return
     end
+    local temp = n.global and #names == 1
+    if temp then w("do local __lual_err; ") end
     w((n.global and "" or "local ") .. table.concat(names, ", "))
     if #names == 1 then w(", __lual_err") end
     w(" = "); e(n.e)
     w("; if not " .. names[1] .. " then return nil, " .. (names[2] or "__lual_err") .. " end")
+    if temp then w(" end") end
   end
   function E.fndef(n)
     w(n.is_local and "local function " or "function ")
@@ -1068,7 +1081,7 @@ local function emit(ast)
   function E.append(n)
     if n.obj.t == "name" and not n.impure then
       w(n.obj.v .. "[#" .. n.obj.v .. " + 1] = "); e(n.value, true)
-    else -- evaluate the value first: it might append to the same list
+    else -- todo:
       w("do local __lual_t, __lual_v = "); e(n.obj); w(", "); e(n.value, true)
       w("; __lual_t[#__lual_t + 1] = __lual_v end")
     end
@@ -1087,25 +1100,31 @@ local function emit(ast)
     if n.op == "??" then
       w("if "); e(t); w(" == nil then "); e(t); w(" = "); e(n.value, true); w(" end")
     else
-      e(t); w(" = "); e(t); w(" " .. n.op .. " "); wrapped(n.value)
+      local int = n.op == "~/"
+      if int then uses_int = true end
+      e(t); w(int and " = __lual_int(" or " = "); e(t)
+      w(" " .. (int and "/" or n.op) .. " "); wrapped(n.value)
+      if int then w(")") end
     end
     if temp then w(" end") end
   end
 
-  -- 'more' means code follows this block's last statement. Lua only allows
-  -- return and break at the end of a block, so others get their own 'do'.
+
   function block(stmts, more)
     for k, s in ipairs(stmts) do
       at(s.line)
       local jump = s.t == "return" or s.t == "break" or s.t == "continue"
       local mid = jump and (more or k < #stmts)
       if mid then w("do ") end
-      e(s)
-      w(mid and " end; " or "; ")
+      if s.t ~= "declare" then
+        e(s)
+        w(mid and " end; " or "; ")
+      end
     end
   end
 
   block(ast)
+  if uses_int then table.insert(out, 1, INT) end
   return (table.concat(out):gsub(" +\n", "\n"):gsub(" +$", "")) .. "\n"
 end
 

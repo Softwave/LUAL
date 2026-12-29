@@ -30,6 +30,12 @@ for i, item in ipairs(p.items) {
 
 let state = p->alive() ? "alive" : "dead";
 print("{p.name} is {state} with {p.hp} hp");
+
+// Floating point division 
+print(10 / 3);
+
+// Integer division 
+print(10 ~/ 3);
 ```
 
 ## Run

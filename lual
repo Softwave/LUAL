@@ -16,7 +16,8 @@ local function repl()
     if not text then print() return end
     buf = buf == "" and text or buf .. "\n" .. text
     local opts = { repl = true }
-    local f, e1 = lual.load("return " .. buf, "repl", nil, opts)
+    local decl = buf:find("^%s*global[ \t]+[%a_]")
+    local f, e1 = lual.load(decl and buf or "return " .. buf, "repl", nil, opts)
     local e2
     if not f then f, e2 = lual.load(buf, "repl", nil, opts) end
     if f then
