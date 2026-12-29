@@ -1,0 +1,66 @@
+#!/usr/bin/env lua
+-- LUAL command line: run, compile, or start a REPL
+local dir = arg[0]:match("^(.*)/") or "."
+package.path = dir .. "/?.lua;" .. package.path
+local lual = require("lual").install()
+
+local function die(msg) io.stderr:write("lual: ", tostring(msg), "\n"); os.exit(1) end
+
+local function repl()
+  print("LUAL " .. lual.version .. " on " .. (jit and jit.version or _VERSION) .. " (Ctrl-D to quit)")
+  local buf = ""
+  while true do
+    io.write(buf == "" and "> " or ">> ")
+    io.flush()
+    local text = io.read()
+    if not text then print() return end
+    buf = buf == "" and text or buf .. "\n" .. text
+    local opts = { repl = true }
+    local f, e1 = lual.load("return " .. buf, "repl", nil, opts)
+    local e2
+    if not f then f, e2 = lual.load(buf, "repl", nil, opts) end
+    if f then
+      buf = ""
+      local function show(ok, ...)
+        if not ok then print("error: " .. tostring((...))) return end
+        local out = {}
+        for k = 1, select("#", ...) do out[k] = tostring((select(k, ...))) end
+        if #out > 0 then print(table.concat(out, "\t")) end
+      end
+      show(pcall(f))
+    elseif text == "" or not (e1:find("got end of file$") or e1:find("unexpected end of file$")
+        or e2:find("end of file$")) then
+      print(e2)
+      buf = ""
+    end
+  end
+end
+
+local a = arg[1]
+if not a then
+  repl()
+elseif a == "-h" or a == "--help" then
+  print("usage: lual                 start a REPL\n" ..
+        "       lual FILE [ARGS]     run a file\n" ..
+        "       lual -c FILE         print the compiled Lua\n" ..
+        "       lual -v              print the version")
+elseif a == "-v" or a == "--version" then
+  print("LUAL " .. lual.version)
+elseif a == "-c" then
+  if not arg[2] then die("-c needs a file") end
+  local f, err = io.open(arg[2], "rb")
+  if not f then die(err) end
+  local code, cerr = lual.compile(f:read("*a"), arg[2])
+  if not code then die(cerr) end
+  io.write(code)
+elseif a:sub(1, 1) == "-" then
+  die("unknown option " .. a)
+else
+  local f, err = lual.loadfile(a)
+  if not f then die(err) end
+  local args = { [0] = a }
+  for k = 2, #arg do args[k - 1] = arg[k] end
+  arg = args
+  local ok, e = xpcall(function() return f((unpack or table.unpack)(args)) end, debug.traceback)
+  if not ok then die(e) end
+end

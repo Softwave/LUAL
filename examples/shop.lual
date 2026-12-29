@@ -1,0 +1,61 @@
+// The program LUAL's syntax was designed around.
+
+struct Shop
+{
+    name;
+    open = true;
+    items = {};
+    tags = {};
+
+    fn new(name, ...) -> Shop
+    {
+        .name = name;
+        .tags = { ... };
+    }
+
+    fn add(item, price, qty = 1) -> self
+    {
+        .items[] = { name = item, price = price, qty = qty };
+    }
+}
+
+fn Shop->total(limit) -> sum = 0, count = 0
+{
+    for i, item in ipairs(.items) {
+        if item.qty == 0 { continue; }
+        sum += item.price * item.qty;
+        count++;
+        if limit && sum > limit { break; }
+    }
+}
+
+let shop = Shop.new("Corner Store", "food", "cheap");
+
+shop->add("apple", 0.5, 10)->add("bread", 3)->add("ghost", 99, 0);
+
+fn double(x) -> x * 2;
+table.sort(shop.items, fn(a, b) -> a.price < b.price);
+
+let sum, count = shop->total();
+
+if sum > 100 {
+    print("pricey");
+} elseif sum > 5 && !(count == 0) {
+    print("{shop.name}: {sum}");
+} else {
+    print("cheap");
+}
+
+// Parens are optional
+for (i = 1, 3)
+{
+    print(double(i));
+}
+
+let n = 3;
+while n > 0
+{
+    n--;
+}
+
+print(shop.open ? "open" : "closed");
