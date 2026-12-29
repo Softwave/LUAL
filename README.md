@@ -1,9 +1,9 @@
 # LUAL
 
 **LUAL:** *The Lua Oriented Algorithmic Language.*
-LUAL is a tiny language that compiles to Lua. 
+LUAL is a tiny programming language that compiles to Lua. 
 
-It has a pleasant C-like syntax. 
+It has a pleasant, C-like syntax. 
 
 ## Sample code 
 
@@ -43,8 +43,8 @@ print(10 ~/ 3);
 You need Lua or LuaJIT. 
 
 ```sh
-./lual file.lual			# run program
-./lual -c file.lual 		# print lua output to stdout
+./lual file.lual			    # run program
+./lual -c file.lual 		    # print lua output to stdout
 ./lual 						# interactive mode 
 ```
 
@@ -65,4 +65,10 @@ print(f())
 
 ## Language
 
-Todo 
+See [learn.lual](/examples/learn.lual) to quickly learn the language. 
+
+## Credits 
+
+MIT © 2026 [Softwave](https://s0ftwave.net/). See [LICENSE](LICENSE).
+
+Inspired by [Fennel](https://fennel-lang.org/) and [Erde](https://erde-lang.github.io/).

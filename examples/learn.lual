@@ -1,0 +1,157 @@
+// Learn LUAL in <x> minutes. Run: ./lual examples/learn.lual
+
+/*
+ * We have block comments.
+*/
+
+// & normal comments
+
+//// Variables
+
+let x = 1;
+let a, b = 2, 3;
+a, b = b, a;                  // Swapping
+x += 1;
+x++;
+print(x, a, b);
+
+global score = 10;            // Globals
+global state ??= { t = 0 };   // Only set if nil
+
+//// Operators
+print(7 / 2, 7 ~/ 2, 7 % 2);  // 3.5  3  1
+print(10 ~/ 3);               // Integer division 3
+print(10 / 3);                // 3.3333333333333
+print(nil ?? "default");      // default
+print(#"12345");              // # counts elements
+print(x > 2 ? "big" : "small");  // big
+
+//// Strings
+let name = "Ada Lovelace";
+print("Hello {name}! The answer to life, the universe, and everything is: {7 * 6}");
+print('no {name} here');        // no {name} here
+print('raw \nstring');         // \n may span lines
+
+//// Lists and tables
+let list = { "a", "b" };
+list[] = "c";
+print(list[1], #list);
+
+let pos = { x = 5, y = 6 };   // , or ; between items
+pos.x += 1;
+print(pos.x, pos["y"]);       // 6  6
+
+
+//// Control flow
+
+if x > 5 {
+  print("More");
+} else if x == 3 {
+  print("three");
+} else {
+  print("less");
+}
+
+for i = 1, 3 {
+  print(i);             // 1 2 3
+}
+for i = 10, 0, -5 {
+  print(i);             // 10 5 0
+}
+
+for i, v in ipairs(list) {
+  if v == "a" { continue; }
+  if v == "c" { break; }
+  print(i, v);          // 2  b
+}
+
+for k, v in pairs({ hp = 9 }) {
+  print(k, v);          // hp  9
+}
+
+x = 5;
+while x > 0 {
+  x--;
+  print(x);
+}
+
+
+//// Functions
+
+fn add(a, b = 1) {              // default value
+    return a + b;
+}
+print(add(1), add(1, 5));       // 2  6
+
+
+fn double(x) -> x * 2;          // Return expression
+fn swap(a, b) -> b, a;
+
+fn sum(list) -> total = 0 {     // return a named variable
+    for _, v in ipairs(list) { total += v; }
+}
+
+fn kube(x) -> out {             // Return named variable 2
+  out = x * x * x;
+}
+
+print(kube(6));                 // 216
+
+print(double(4), sum({ 1, 2, 3 })); // 8  6
+
+fn count(...) -> select("#", ...);      // any number of arguments
+print(count(1, 2, 3));                  // 3
+
+let nums = { 3, 1, 2 };
+table.sort(nums, fn(a, b) -> a > b);    // anonymous
+print(table.concat(nums, " "));         // 3 2 1
+
+////
+global fn _update(dt) { state.t += dt; }
+_update(2);
+print(state.t);
+
+//// Structs
+
+struct Ball {
+  x = 0;
+  trail = {};
+
+  // Constructor
+  fn new(x) -> Ball {
+    .x = x;           // .x means self.x
+  }
+
+  fn move(dx = 1) {
+    .x += dx;
+    .trail[] = .x;
+  }
+}
+
+fn Ball->where() -> "at {.x}";          // Add methods from outside struct
+
+let ball = Ball.new(5);                 // '.' for constructors
+ball->move();
+ball->move(4);                          // -> for methods
+print(ball->where(), #ball.trail);      // at 10 2
+
+let other = Ball{ x = 99 };             // or set fields directly
+print(other.x);                         // 99
+
+
+//// Errors
+fn first_line(path) {
+    let f = try io.open(path);
+    let line = f->read();
+    f->close();
+    return line;
+}
+let line, err = first_line("nope.txt");
+print(line, err);                       // nil  nope.txt: No such file or directory
+
+
+//// Everything in Lua is still around
+print(math.max(1, 9), string.upper("bye")); // 9  BYE
+
+// let greet = require("greet");        // finds greet.lual
+// return { add = add };                // Export funcs to other modules

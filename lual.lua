@@ -24,8 +24,7 @@ local function fail(name, line, col, msg)
   error({ lual = ("%s:%d:%d: %s"):format(name, line, col, msg) }, 0)
 end
 
----------------------------------------------------------------- lexer
-
+-- Lexer
 local ESCAPES = { n = "\n", t = "\t", r = "\r", a = "\a", b = "\b", f = "\f", v = "\v",
   ["\\"] = "\\", ['"'] = '"', ["'"] = "'", ["{"] = "{", ["}"] = "}", ["\n"] = "\n" }
 
